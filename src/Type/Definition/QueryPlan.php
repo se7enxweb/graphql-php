@@ -23,6 +23,7 @@ use function count;
 use function in_array;
 use function is_array;
 use function is_numeric;
+use function sprintf;
 
 class QueryPlan
 {
@@ -40,6 +41,12 @@ class QueryPlan
 
     /** @var FragmentDefinitionNode[] */
     private $fragments;
+
+    /** @var mixed[][] Analyzed sub-fields of each fragment, by fragment name */
+    private $analyzedFragments = [];
+
+    /** @var int Fields, fragments and merged keys visited so far */
+    private $visits = 0;
 
     /**
      * @param FieldNode[]              $fieldNodes
@@ -148,6 +155,7 @@ class QueryPlan
     {
         $fields = [];
         foreach ($selectionSet->selections as $selectionNode) {
+            $this->countVisit();
             if ($selectionNode instanceof FieldNode) {
                 $fieldName     = $selectionNode->name->value;
                 $type          = $parentType->getField($fieldName);
@@ -166,9 +174,14 @@ class QueryPlan
             } elseif ($selectionNode instanceof FragmentSpreadNode) {
                 $spreadName = $selectionNode->name->value;
                 if (isset($this->fragments[$spreadName])) {
-                    $fragment  = $this->fragments[$spreadName];
-                    $type      = $this->schema->getType($fragment->typeCondition->name->value);
-                    $subfields = $this->analyzeSubFields($type, $fragment->selectionSet);
+                    // A fragment is analyzed once and reused on every further spread: analyzing it
+                    // again on every spread let fragments that spread each other cost exponential time.
+                    if (! isset($this->analyzedFragments[$spreadName])) {
+                        $fragment                             = $this->fragments[$spreadName];
+                        $type                                 = $this->schema->getType($fragment->typeCondition->name->value);
+                        $this->analyzedFragments[$spreadName] = $this->analyzeSubFields($type, $fragment->selectionSet);
+                    }
+                    $subfields = $this->analyzedFragments[$spreadName];
 
                     $fields = $this->arrayMergeDeep(
                         $subfields,
@@ -226,6 +239,7 @@ class QueryPlan
         $merged = $array1;
 
         foreach ($array2 as $key => & $value) {
+            $this->countVisit();
             if (is_numeric($key)) {
                 if (! in_array($value, $merged, true)) {
                     $merged[] = $value;
@@ -238,5 +252,15 @@ class QueryPlan
         }
 
         return $merged;
+    }
+
+    /**
+     * @throws Error when more than ResolveInfo::MAX_LOOK_AHEAD_FIELDS fields, fragments and merged keys are visited
+     */
+    private function countVisit() : void
+    {
+        if (++$this->visits > ResolveInfo::MAX_LOOK_AHEAD_FIELDS) {
+            throw new Error(sprintf('Look-ahead exceeded the maximum number of fields: %d.', ResolveInfo::MAX_LOOK_AHEAD_FIELDS));
+        }
     }
 }

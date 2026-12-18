@@ -19,7 +19,7 @@ use Traversable;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
-use function array_merge;
+use function count;
 use function is_array;
 use function is_object;
 use function is_string;
@@ -36,9 +36,12 @@ class Value
     /**
      * Given a type and any value, return a runtime value coerced to match the type.
      *
+     * Coercion stops once it has encountered $maxErrors errors (null: no limit), so a large
+     * invalid list cannot make it create one error, with its backtrace, per item.
+     *
      * @param mixed[] $path
      */
-    public static function coerceValue($value, InputType $type, $blameNode = null, ?array $path = null)
+    public static function coerceValue($value, InputType $type, $blameNode = null, ?array $path = null, ?int $maxErrors = null)
     {
         if ($type instanceof NonNull) {
             if ($value === null) {
@@ -51,7 +54,7 @@ class Value
                 ]);
             }
 
-            return self::coerceValue($value, $type->getWrappedType(), $blameNode, $path);
+            return self::coerceValue($value, $type->getWrappedType(), $blameNode, $path, $maxErrors);
         }
 
         if ($value === null) {
@@ -130,10 +133,14 @@ class Value
                         $itemValue,
                         $itemType,
                         $blameNode,
-                        self::atPath($path, $index)
+                        self::atPath($path, $index),
+                        self::remainingErrors($maxErrors, $errors)
                     );
                     if ($coercedItem['errors']) {
                         $errors = self::add($errors, $coercedItem['errors']);
+                        if (self::reachedErrorLimit($maxErrors, $errors)) {
+                            break;
+                        }
                     } else {
                         $coercedValue[] = $coercedItem['value'];
                     }
@@ -142,7 +149,7 @@ class Value
                 return $errors ? self::ofErrors($errors) : self::ofValue($coercedValue);
             }
             // Lists accept a non-list value as a list of one.
-            $coercedItem = self::coerceValue($value, $itemType, $blameNode);
+            $coercedItem = self::coerceValue($value, $itemType, $blameNode, null, $maxErrors);
 
             return $coercedItem['errors'] ? $coercedItem : self::ofValue([$coercedItem['value']]);
         }
@@ -173,10 +180,14 @@ class Value
                         $fieldValue,
                         $field->getType(),
                         $blameNode,
-                        self::atPath($path, $fieldName)
+                        self::atPath($path, $fieldName),
+                        self::remainingErrors($maxErrors, $errors)
                     );
                     if ($coercedField['errors']) {
                         $errors = self::add($errors, $coercedField['errors']);
+                        if (self::reachedErrorLimit($maxErrors, $errors)) {
+                            return self::ofErrors($errors);
+                        }
                     } else {
                         $coercedValue[$fieldName] = $coercedField['value'];
                     }
@@ -202,6 +213,10 @@ class Value
             foreach ($value as $fieldName => $field) {
                 if (array_key_exists($fieldName, $fields)) {
                     continue;
+                }
+
+                if (self::reachedErrorLimit($maxErrors, $errors)) {
+                    break;
                 }
 
                 $suggestions = Utils::suggestionList(
@@ -315,6 +330,27 @@ class Value
      */
     private static function add($errors, $moreErrors)
     {
-        return array_merge($errors, is_array($moreErrors) ? $moreErrors : [$moreErrors]);
+        // Appends in place: merging into a new array for every error made long lists quadratic.
+        foreach (is_array($moreErrors) ? $moreErrors : [$moreErrors] as $error) {
+            $errors[] = $error;
+        }
+
+        return $errors;
+    }
+
+    /**
+     * @param Error[] $errors
+     */
+    private static function remainingErrors(?int $maxErrors, array $errors) : ?int
+    {
+        return $maxErrors === null ? null : $maxErrors - count($errors);
+    }
+
+    /**
+     * @param Error[] $errors
+     */
+    private static function reachedErrorLimit(?int $maxErrors, array $errors) : bool
+    {
+        return $maxErrors !== null && count($errors) >= $maxErrors;
     }
 }
