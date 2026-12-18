@@ -44,26 +44,45 @@ use stdClass;
 use Throwable;
 use function array_key_exists;
 use function array_map;
+use function array_slice;
 use function count;
+use function max;
+use function mb_strimwidth;
 use function sprintf;
 
 class Values
 {
     /**
+     * Variable coercion stops after this many errors, as in graphql-js.
+     */
+    public const DEFAULT_MAX_ERRORS = 50;
+
+    /**
+     * Invalid values printed in front of each error reason are cut to this many characters.
+     */
+    private const MAX_INVALID_VALUE_WIDTH = 1000;
+
+    /**
      * Prepares an object map of variables of the correct type based on the provided
      * variable definitions and arbitrary input. If the input cannot be coerced
-     * to match the variable definitions, a Error will be thrown.
+     * to match the variable definitions, the errors are returned in place of the values.
+     * Coercion stops after $maxErrors errors and appends an error saying so.
      *
      * @param VariableDefinitionNode[] $varDefNodes
      * @param mixed[]                  $inputs
      *
      * @return mixed[]
      */
-    public static function getVariableValues(Schema $schema, $varDefNodes, array $inputs)
+    public static function getVariableValues(Schema $schema, $varDefNodes, array $inputs, int $maxErrors = self::DEFAULT_MAX_ERRORS)
     {
+        $errorLimit    = max($maxErrors, 0);
         $errors        = [];
         $coercedValues = [];
         foreach ($varDefNodes as $varDefNode) {
+            if (count($errors) > $errorLimit) {
+                break;
+            }
+
             $varName = $varDefNode->variable->name->value;
             /** @var InputType|Type $varType */
             $varType = TypeInfo::typeFromAST($schema, $varDefNode->type);
@@ -108,17 +127,21 @@ class Values
                     } else {
                         // Otherwise, a non-null value was provided, coerce it to the expected
                         // type or report an error if coercion fails.
-                        $coerced = Value::coerceValue($value, $varType, $varDefNode);
+                        // One error more than the limit tells that the limit was exceeded.
+                        $coerced = Value::coerceValue($value, $varType, $varDefNode, null, $errorLimit - count($errors) + 1);
                         /** @var Error[] $coercionErrors */
                         $coercionErrors = $coerced['errors'];
                         if (count($coercionErrors ?? []) > 0) {
                             $messagePrelude = sprintf(
                                 'Variable "$%s" got invalid value %s; ',
                                 $varName,
-                                Utils::printSafeJson($value)
+                                mb_strimwidth(Utils::printSafeJson($value), 0, self::MAX_INVALID_VALUE_WIDTH, '...', 'UTF-8')
                             );
 
                             foreach ($coercionErrors as $error) {
+                                if (count($errors) > $errorLimit) {
+                                    break;
+                                }
                                 $errors[] = new Error(
                                     $messagePrelude . $error->getMessage(),
                                     $error->getNodes(),
@@ -135,6 +158,11 @@ class Values
                     }
                 }
             }
+        }
+
+        if (count($errors) > $errorLimit) {
+            $errors   = array_slice($errors, 0, $errorLimit);
+            $errors[] = new Error('Too many errors processing variables, error limit reached. Execution aborted.');
         }
 
         if (count($errors) > 0) {
