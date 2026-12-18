@@ -17,13 +17,13 @@
     "ext-mbstring": "*"
   },
   "require-dev": {
+    "dms/phpunit-arraysubset-asserts": "^0.5",
     "doctrine/coding-standard": "^6.0",
     "phpbench/phpbench": "^0.14.0",
     "phpstan/phpstan": "^0.11.4",
     "phpstan/phpstan-phpunit": "^0.11.0",
     "phpstan/phpstan-strict-rules": "^0.11.0",
-    "phpunit/phpcov": "^5.0",
-    "phpunit/phpunit": "^7.2",
+    "phpunit/phpunit": "^9.6",
     "psr/http-message": "^1.0",
     "react/promise": "2.*"
   },

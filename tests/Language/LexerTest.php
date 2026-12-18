@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Language;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use GraphQL\Error\SyntaxError;
 use GraphQL\Language\Lexer;
 use GraphQL\Language\Source;
@@ -16,6 +17,8 @@ use function json_decode;
 
 class LexerTest extends TestCase
 {
+    use ArraySubsetAsserts;
+
     /**
      * @see it('disallows uncommon control characters')
      */

@@ -13,8 +13,8 @@ use GraphQL\Language\AST\NodeList;
 use GraphQL\Type\Definition\Directive;
 use GraphQL\Type\Definition\FieldArgument;
 use GraphQL\Validator\ValidationContext;
+use function array_fill_keys;
 use function array_map;
-use function in_array;
 use function iterator_to_array;
 
 /**
@@ -37,11 +37,15 @@ class KnownArgumentNamesOnDirectives extends ValidationRule
         $definedDirectives = $schema !== null ? $schema->getDirectives() : Directive::getInternalDirectives();
 
         foreach ($definedDirectives as $directive) {
-            $directiveArgs[$directive->name] = array_map(
-                static function (FieldArgument $arg) : string {
-                    return $arg->name;
-                },
-                $directive->args
+            // Argument names are stored as keys, so each argument of a directive is looked up in constant time.
+            $directiveArgs[$directive->name] = array_fill_keys(
+                array_map(
+                    static function (FieldArgument $arg) : string {
+                        return $arg->name;
+                    },
+                    $directive->args
+                ),
+                true
             );
         }
 
@@ -59,9 +63,12 @@ class KnownArgumentNamesOnDirectives extends ValidationRule
                     $arguments = iterator_to_array($arguments->getIterator());
                 }
 
-                $directiveArgs[$name] = array_map(static function (InputValueDefinitionNode $arg) : string {
-                    return $arg->name->value;
-                }, $arguments);
+                $directiveArgs[$name] = array_fill_keys(
+                    array_map(static function (InputValueDefinitionNode $arg) : string {
+                        return $arg->name->value;
+                    }, $arguments),
+                    true
+                );
             } else {
                 $directiveArgs[$name] = [];
             }
@@ -78,7 +85,7 @@ class KnownArgumentNamesOnDirectives extends ValidationRule
 
                 foreach ($directiveNode->arguments as $argNode) {
                     $argName = $argNode->name->value;
-                    if (in_array($argName, $knownArgs, true)) {
+                    if (isset($knownArgs[$argName])) {
                         continue;
                     }
 

@@ -16,6 +16,7 @@ use InvalidArgumentException;
 use LogicException;
 use stdClass;
 use Traversable;
+use function abs;
 use function array_keys;
 use function array_map;
 use function array_reduce;
@@ -624,16 +625,30 @@ class Utils
     public static function suggestionList($input, array $options)
     {
         $optionsByDistance = [];
-        $inputThreshold    = mb_strlen($input) / 2;
+        $inputLength       = mb_strlen($input);
+        $inputThreshold    = $inputLength / 2;
+        $lowerInput        = null;
         foreach ($options as $option) {
+            $optionLength = mb_strlen($option);
+            $threshold    = max($inputThreshold, $optionLength / 2, 1);
+
+            // The edit distance is at least the difference in length. Skipping such candidates
+            // before computing it keeps an oversized input from costing time and memory
+            // proportional to its length times the length of every candidate.
+            if (abs($inputLength - $optionLength) > $threshold) {
+                continue;
+            }
+
             if ($input === $option) {
                 $distance = 0;
             } else {
-                $distance = (strtolower($input) === strtolower($option)
+                if ($lowerInput === null) {
+                    $lowerInput = strtolower($input);
+                }
+                $distance = ($lowerInput === strtolower($option)
                     ? 1
                     : levenshtein($input, $option));
             }
-            $threshold = max($inputThreshold, mb_strlen($option) / 2, 1);
             if ($distance > $threshold) {
                 continue;
             }

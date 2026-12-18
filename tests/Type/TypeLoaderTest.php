@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Type;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use Exception;
 use GraphQL\Error\InvariantViolation;
 use GraphQL\Type\Definition\InputObjectType;
@@ -18,6 +19,8 @@ use function lcfirst;
 
 class TypeLoaderTest extends TestCase
 {
+    use ArraySubsetAsserts;
+
     /** @var ObjectType */
     private $query;
 
@@ -45,7 +48,7 @@ class TypeLoaderTest extends TestCase
     /** @var string[] */
     private $calls;
 
-    public function setUp()
+    public function setUp() : void
     {
         $this->calls = [];
 

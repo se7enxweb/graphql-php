@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Language;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use GraphQL\Error\SyntaxError;
 use GraphQL\Language\AST\NodeKind;
 use GraphQL\Language\Parser;
@@ -12,6 +13,8 @@ use PHPUnit\Framework\TestCase;
 
 class SchemaParserTest extends TestCase
 {
+    use ArraySubsetAsserts;
+
     // Describe: Schema Parser
     /**
      * @see it('Simple type')

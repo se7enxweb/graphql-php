@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Executor;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use GraphQL\Error\Error;
 use GraphQL\Executor\Executor;
 use GraphQL\Language\Parser;
@@ -21,6 +22,8 @@ use function json_encode;
  */
 class VariablesTest extends TestCase
 {
+    use ArraySubsetAsserts;
+
     public function testUsingInlineStructs() : void
     {
         // executes with complex input:

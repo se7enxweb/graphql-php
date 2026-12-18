@@ -19,7 +19,7 @@ class CoerceValueTest extends TestCase
     /** @var InputObjectType */
     private $testInputObject;
 
-    public function setUp()
+    public function setUp() : void
     {
         $this->testEnum = new EnumType([
             'name'   => 'TestEnum',
@@ -46,7 +46,7 @@ class CoerceValueTest extends TestCase
     public function testCoercingAnArrayToGraphQLStringProducesAnError() : void
     {
         $result = Value::coerceValue([1, 2, 3], Type::string());
-        $this->expectError(
+        $this->expectCoercionError(
             $result,
             'Expected type String; String cannot represent an array value: [1,2,3]'
         );
@@ -60,10 +60,10 @@ class CoerceValueTest extends TestCase
     /**
      * Describe: for GraphQLInt
      */
-    private function expectError($result, $expected)
+    private function expectCoercionError($result, $expected)
     {
-        self::assertInternalType('array', $result);
-        self::assertInternalType('array', $result['errors']);
+        self::assertIsArray($result);
+        self::assertIsArray($result['errors']);
         self::assertCount(1, $result['errors']);
         self::assertEquals($expected, $result['errors'][0]->getMessage());
         self::assertEquals(Utils::undefined(), $result['value']);
@@ -80,7 +80,7 @@ class CoerceValueTest extends TestCase
 
     private function expectNoErrors($result)
     {
-        self::assertInternalType('array', $result);
+        self::assertIsArray($result);
         self::assertNull($result['errors']);
         self::assertNotEquals(Utils::undefined(), $result['value']);
     }
@@ -118,7 +118,7 @@ class CoerceValueTest extends TestCase
     public function testIntReturnsASingleErrorForEmptyValue() : void
     {
         $result = Value::coerceValue('', Type::int());
-        $this->expectError(
+        $this->expectCoercionError(
             $result,
             'Expected type Int; Int cannot represent non 32-bit signed integer value: (empty string)'
         );
@@ -130,7 +130,7 @@ class CoerceValueTest extends TestCase
     public function testIntReturnsErrorForFloatInputAsInt() : void
     {
         $result = Value::coerceValue('1.5', Type::int());
-        $this->expectError(
+        $this->expectCoercionError(
             $result,
             'Expected type Int; Int cannot represent non-integer value: 1.5'
         );
@@ -144,7 +144,7 @@ class CoerceValueTest extends TestCase
     public function testIntReturnsASingleErrorForCharInput() : void
     {
         $result = Value::coerceValue('a', Type::int());
-        $this->expectError(
+        $this->expectCoercionError(
             $result,
             'Expected type Int; Int cannot represent non 32-bit signed integer value: a'
         );
@@ -156,7 +156,7 @@ class CoerceValueTest extends TestCase
     public function testIntReturnsASingleErrorForMultiCharInput() : void
     {
         $result = Value::coerceValue('meow', Type::int());
-        $this->expectError(
+        $this->expectCoercionError(
             $result,
             'Expected type Int; Int cannot represent non 32-bit signed integer value: meow'
         );
@@ -204,7 +204,7 @@ class CoerceValueTest extends TestCase
     public function testFloatReturnsASingleErrorForEmptyValue() : void
     {
         $result = Value::coerceValue('', Type::float());
-        $this->expectError(
+        $this->expectCoercionError(
             $result,
             'Expected type Float; Float cannot represent non numeric value: (empty string)'
         );
@@ -218,7 +218,7 @@ class CoerceValueTest extends TestCase
     public function testFloatReturnsASingleErrorForCharInput() : void
     {
         $result = Value::coerceValue('a', Type::float());
-        $this->expectError(
+        $this->expectCoercionError(
             $result,
             'Expected type Float; Float cannot represent non numeric value: a'
         );
@@ -230,7 +230,7 @@ class CoerceValueTest extends TestCase
     public function testFloatReturnsASingleErrorForMultiCharInput() : void
     {
         $result = Value::coerceValue('meow', Type::float());
-        $this->expectError(
+        $this->expectCoercionError(
             $result,
             'Expected type Float; Float cannot represent non numeric value: meow'
         );
@@ -258,7 +258,7 @@ class CoerceValueTest extends TestCase
     public function testReturnsErrorForMisspelledEnumValue() : void
     {
         $result = Value::coerceValue('foo', $this->testEnum);
-        $this->expectError($result, 'Expected type TestEnum; did you mean FOO?');
+        $this->expectCoercionError($result, 'Expected type TestEnum; did you mean FOO?');
     }
 
     /**
@@ -267,10 +267,10 @@ class CoerceValueTest extends TestCase
     public function testReturnsErrorForIncorrectValueType() : void
     {
         $result1 = Value::coerceValue(123, $this->testEnum);
-        $this->expectError($result1, 'Expected type TestEnum.');
+        $this->expectCoercionError($result1, 'Expected type TestEnum.');
 
         $result2 = Value::coerceValue(['field' => 'value'], $this->testEnum);
-        $this->expectError($result2, 'Expected type TestEnum.');
+        $this->expectCoercionError($result2, 'Expected type TestEnum.');
     }
 
     /**
@@ -289,7 +289,7 @@ class CoerceValueTest extends TestCase
     public function testReturnsErrorForNonObjectType() : void
     {
         $result = Value::coerceValue(123, $this->testInputObject);
-        $this->expectError($result, 'Expected type TestInputObject to be an object.');
+        $this->expectCoercionError($result, 'Expected type TestInputObject to be an object.');
     }
 
     public function testReturnsNoErrorForStdClassInput() : void
@@ -305,7 +305,7 @@ class CoerceValueTest extends TestCase
     public function testReturnErrorForAnInvalidField() : void
     {
         $result = Value::coerceValue(['foo' => 'abc'], $this->testInputObject);
-        $this->expectError(
+        $this->expectCoercionError(
             $result,
             'Expected type Int at value.foo; Int cannot represent non 32-bit signed integer value: abc'
         );
@@ -332,7 +332,7 @@ class CoerceValueTest extends TestCase
     public function testReturnsErrorForAMissingRequiredField() : void
     {
         $result = Value::coerceValue(['bar' => 123], $this->testInputObject);
-        $this->expectError($result, 'Field value.foo of required type Int! was not provided.');
+        $this->expectCoercionError($result, 'Field value.foo of required type Int! was not provided.');
     }
 
     /**
@@ -341,7 +341,7 @@ class CoerceValueTest extends TestCase
     public function testReturnsErrorForAnUnknownField() : void
     {
         $result = Value::coerceValue(['foo' => 123, 'unknownField' => 123], $this->testInputObject);
-        $this->expectError($result, 'Field "unknownField" is not defined by type TestInputObject.');
+        $this->expectCoercionError($result, 'Field "unknownField" is not defined by type TestInputObject.');
     }
 
     /**
@@ -350,6 +350,6 @@ class CoerceValueTest extends TestCase
     public function testReturnsErrorForAMisspelledField() : void
     {
         $result = Value::coerceValue(['foo' => 123, 'bart' => 123], $this->testInputObject);
-        $this->expectError($result, 'Field "bart" is not defined by type TestInputObject; did you mean bar?');
+        $this->expectCoercionError($result, 'Field "bart" is not defined by type TestInputObject; did you mean bar?');
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Type\Definition;
 
+use GraphQL\Error\Error;
 use GraphQL\Language\AST\FieldNode;
 use GraphQL\Language\AST\FragmentDefinitionNode;
 use GraphQL\Language\AST\FragmentSpreadNode;
@@ -11,7 +12,8 @@ use GraphQL\Language\AST\InlineFragmentNode;
 use GraphQL\Language\AST\OperationDefinitionNode;
 use GraphQL\Language\AST\SelectionSetNode;
 use GraphQL\Type\Schema;
-use function array_merge_recursive;
+use function is_array;
+use function sprintf;
 
 /**
  * Structure containing information useful for field resolution process.
@@ -20,6 +22,11 @@ use function array_merge_recursive;
  */
 class ResolveInfo
 {
+    /**
+     * Look-ahead helpers stop with an error once they visit more fields, fragments and merged keys.
+     */
+    public const MAX_LOOK_AHEAD_FIELDS = 100000;
+
     /**
      * The name of the field being resolved.
      *
@@ -174,17 +181,19 @@ class ResolveInfo
      */
     public function getFieldSelection($depth = 0)
     {
-        $fields = [];
+        $fields          = [];
+        $foldedFragments = [];
+        $visits          = 0;
 
-        /** @var FieldNode $fieldNode */
         foreach ($this->fieldNodes as $fieldNode) {
             if ($fieldNode->selectionSet === null) {
                 continue;
             }
 
-            $fields = array_merge_recursive(
+            $this->mergeFieldSelections(
                 $fields,
-                $this->foldSelectionSet($fieldNode->selectionSet, $depth)
+                $this->foldSelectionSet($fieldNode->selectionSet, $depth, $foldedFragments, $visits),
+                $visits
             );
         }
 
@@ -207,34 +216,84 @@ class ResolveInfo
     }
 
     /**
+     * Folds a selection set into a map of field names. Each fragment is folded once per depth and
+     * reused on every further spread: folding it again on every spread let a few fragments that
+     * spread each other several times cost exponential time.
+     *
+     * @param mixed[][] $foldedFragments Folded fragments by name and depth
+     *
      * @return bool[]
+     *
+     * @throws Error when more than self::MAX_LOOK_AHEAD_FIELDS fields, fragments and merged keys are visited
      */
-    private function foldSelectionSet(SelectionSetNode $selectionSet, int $descend) : array
+    private function foldSelectionSet(SelectionSetNode $selectionSet, int $descend, array &$foldedFragments, int &$visits) : array
     {
         $fields = [];
         foreach ($selectionSet->selections as $selectionNode) {
+            self::countLookAheadVisit($visits);
             if ($selectionNode instanceof FieldNode) {
-                $fields[$selectionNode->name->value] = $descend > 0 && ! empty($selectionNode->selectionSet)
-                    ? $this->foldSelectionSet($selectionNode->selectionSet, $descend - 1)
-                    : true;
+                $this->mergeFieldSelections(
+                    $fields,
+                    [
+                        $selectionNode->name->value => $descend > 0 && ! empty($selectionNode->selectionSet)
+                            ? $this->foldSelectionSet($selectionNode->selectionSet, $descend - 1, $foldedFragments, $visits)
+                            : true,
+                    ],
+                    $visits
+                );
             } elseif ($selectionNode instanceof FragmentSpreadNode) {
                 $spreadName = $selectionNode->name->value;
                 if (isset($this->fragments[$spreadName])) {
-                    /** @var FragmentDefinitionNode $fragment */
-                    $fragment = $this->fragments[$spreadName];
-                    $fields   = array_merge_recursive(
-                        $this->foldSelectionSet($fragment->selectionSet, $descend),
-                        $fields
-                    );
+                    if (! isset($foldedFragments[$spreadName][$descend])) {
+                        $foldedFragments[$spreadName][$descend] = $this->foldSelectionSet(
+                            $this->fragments[$spreadName]->selectionSet,
+                            $descend,
+                            $foldedFragments,
+                            $visits
+                        );
+                    }
+                    $this->mergeFieldSelections($fields, $foldedFragments[$spreadName][$descend], $visits);
                 }
             } elseif ($selectionNode instanceof InlineFragmentNode) {
-                $fields = array_merge_recursive(
-                    $this->foldSelectionSet($selectionNode->selectionSet, $descend),
-                    $fields
+                $this->mergeFieldSelections(
+                    $fields,
+                    $this->foldSelectionSet($selectionNode->selectionSet, $descend, $foldedFragments, $visits),
+                    $visits
                 );
             }
         }
 
         return $fields;
+    }
+
+    /**
+     * Merges field maps by name: a field selected several times is listed once, and its
+     * sub-selections are merged.
+     *
+     * @param mixed[] $selections
+     * @param mixed[] $additions
+     *
+     * @throws Error
+     */
+    private function mergeFieldSelections(array &$selections, array $additions, int &$visits) : void
+    {
+        foreach ($additions as $fieldName => $addition) {
+            self::countLookAheadVisit($visits);
+            if (is_array($addition) && isset($selections[$fieldName]) && is_array($selections[$fieldName])) {
+                $this->mergeFieldSelections($selections[$fieldName], $addition, $visits);
+            } elseif (! isset($selections[$fieldName]) || ! is_array($selections[$fieldName])) {
+                $selections[$fieldName] = $addition;
+            }
+        }
+    }
+
+    /**
+     * @throws Error
+     */
+    private static function countLookAheadVisit(int &$visits) : void
+    {
+        if (++$visits > self::MAX_LOOK_AHEAD_FIELDS) {
+            throw new Error(sprintf('Look-ahead exceeded the maximum number of fields: %d.', self::MAX_LOOK_AHEAD_FIELDS));
+        }
     }
 }

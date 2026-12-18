@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Utils;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use Closure;
 use GraphQL\Error\Error;
 use GraphQL\GraphQL;
@@ -23,6 +24,8 @@ use function count;
 
 class BuildSchemaTest extends TestCase
 {
+    use ArraySubsetAsserts;
+
     // Describe: Schema Builder
     /**
      * @see it('can use built schema for limited execution')

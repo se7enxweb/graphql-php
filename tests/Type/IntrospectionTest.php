@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Type;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use GraphQL\Error\FormattedError;
 use GraphQL\GraphQL;
 use GraphQL\Language\SourceLocation;
@@ -20,6 +21,8 @@ use function sprintf;
 
 class IntrospectionTest extends TestCase
 {
+    use ArraySubsetAsserts;
+
     /**
      * @see it('executes an introspection query')
      */

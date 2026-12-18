@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Executor;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use GraphQL\Deferred;
 use GraphQL\Error\FormattedError;
 use GraphQL\Executor\ExecutionResult;
@@ -22,13 +23,15 @@ use PHPUnit\Framework\TestCase;
 
 class SyncTest extends TestCase
 {
+    use ArraySubsetAsserts;
+
     /** @var Schema */
     private $schema;
 
     /** @var SyncPromiseAdapter */
     private $promiseAdapter;
 
-    public function setUp()
+    public function setUp() : void
     {
         $this->schema = new Schema([
             'query'    => new ObjectType([

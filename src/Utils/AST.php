@@ -50,11 +50,14 @@ use function intval;
 use function is_array;
 use function is_bool;
 use function is_float;
+use function is_finite;
 use function is_int;
 use function is_object;
 use function is_string;
 use function iterator_to_array;
 use function property_exists;
+use const PHP_INT_MAX;
+use const PHP_INT_MIN;
 
 /**
  * Various utilities dealing with AST
@@ -263,9 +266,10 @@ class AST
                 return new IntValueNode(['value' => $serialized]);
             }
             if (is_float($serialized)) {
-                // int cast with == used for performance reasons
+                // int cast with == used for performance reasons; a float outside the int range is never
+                // cast, since PHP 8.5 warns that it is not representable
                 // phpcs:ignore
-                if ((int) $serialized == $serialized) {
+                if (is_finite($serialized) && $serialized >= PHP_INT_MIN && $serialized < PHP_INT_MAX && (int) $serialized == $serialized) {
                     return new IntValueNode(['value' => $serialized]);
                 }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Executor;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use GraphQL\Deferred;
 use GraphQL\Error\Error;
 use GraphQL\Error\UserError;
@@ -26,7 +27,9 @@ use function json_encode;
 
 class ExecutorTest extends TestCase
 {
-    public function tearDown()
+    use ArraySubsetAsserts;
+
+    public function tearDown() : void
     {
         Executor::setPromiseAdapter(null);
     }
