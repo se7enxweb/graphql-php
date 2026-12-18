@@ -485,6 +485,9 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
         $selectionSet1 = $ast1->selectionSet;
         $selectionSet2 = $ast2->selectionSet;
         if ($selectionSet1 && $selectionSet2) {
+            // Comparisons nest once per level of sub-selections and fragments; validation
+            // aborts before deep nesting overflows the PHP stack.
+            $context->enterFieldComparison();
             $conflicts = $this->findConflictsBetweenSubSelectionSets(
                 $context,
                 $areMutuallyExclusive,
@@ -493,6 +496,7 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
                 Type::getNamedType($type2),
                 $selectionSet2
             );
+            $context->leaveFieldComparison();
 
             return $this->subfieldConflicts(
                 $conflicts,
@@ -773,6 +777,11 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
 
         // (E) Then collect any conflicts between the provided collection of fields
         // and any fragment names found in the given fragment.
+        if (empty($fragmentNames2)) {
+            return;
+        }
+
+        $context->enterFieldComparison();
         $fragmentNames2Length = count($fragmentNames2);
         for ($i = 0; $i < $fragmentNames2Length; $i++) {
             $this->collectConflictsBetweenFieldsAndFragment(
@@ -784,6 +793,7 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
                 $fragmentNames2[$i]
             );
         }
+        $context->leaveFieldComparison();
     }
 
     /**
@@ -871,6 +881,12 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
             $fieldMap2
         );
 
+        if (empty($fragmentNames1) && empty($fragmentNames2)) {
+            return;
+        }
+
+        $context->enterFieldComparison();
+
         // (G) Then collect conflicts between the first fragment and any nested
         // fragments spread in the second fragment.
         $fragmentNames2Length = count($fragmentNames2);
@@ -896,6 +912,8 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
                 $fragmentName2
             );
         }
+
+        $context->leaveFieldComparison();
     }
 
     /**

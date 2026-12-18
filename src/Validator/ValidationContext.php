@@ -13,6 +13,7 @@ use GraphQL\Language\AST\NodeKind;
 use GraphQL\Language\AST\OperationDefinitionNode;
 use GraphQL\Language\AST\SelectionSetNode;
 use GraphQL\Language\AST\VariableNode;
+use GraphQL\Language\Parser;
 use GraphQL\Language\Visitor;
 use GraphQL\Type\Definition\FieldDefinition;
 use GraphQL\Type\Definition\InputType;
@@ -20,9 +21,12 @@ use GraphQL\Type\Definition\Type;
 use GraphQL\Type\Schema;
 use GraphQL\Utils\TypeInfo;
 use SplObjectStorage;
+use function array_keys;
+use function array_merge;
 use function array_pop;
 use function call_user_func_array;
 use function count;
+use function implode;
 
 /**
  * An instance of this class is passed as the "this" context to all validators,
@@ -43,14 +47,17 @@ class ValidationContext
     /** @var Error[] */
     private $errors;
 
-    /** @var FragmentDefinitionNode[] */
+    /** @var FragmentDefinitionNode[]|null */
     private $fragments;
 
     /** @var SplObjectStorage */
     private $fragmentSpreads;
 
-    /** @var SplObjectStorage */
-    private $recursivelyReferencedFragments;
+    /** @var FragmentDefinitionNode[][] Keyed by the names an operation spreads directly, in order */
+    private $recursivelyReferencedFragments = [];
+
+    /** @var mixed[][][] Keyed like $recursivelyReferencedFragments */
+    private $recursiveFragmentVariableUsages = [];
 
     /** @var SplObjectStorage */
     private $variableUsages;
@@ -58,21 +65,108 @@ class ValidationContext
     /** @var SplObjectStorage */
     private $recursiveVariableUsages;
 
-    public function __construct(Schema $schema, DocumentNode $ast, TypeInfo $typeInfo)
+    /** @var int */
+    private $maxErrors;
+
+    /** @var int */
+    private $remainingFragmentWork;
+
+    /** @var int */
+    private $fieldComparisonDepth = 0;
+
+    /** @var bool */
+    private $aborted = false;
+
+    /**
+     * @param mixed[] $options Validation options:
+     *   maxErrors       (int) validation stops with an extra error once this many errors are reported,
+     *                   default DocumentValidator::DEFAULT_MAX_ERRORS (100)
+     *   maxFragmentWork (int) validation stops once its rules spend more than this many units following
+     *                   fragments, default DocumentValidator::DEFAULT_MAX_FRAGMENT_WORK (50000)
+     */
+    public function __construct(Schema $schema, DocumentNode $ast, TypeInfo $typeInfo, array $options = [])
     {
-        $this->schema                         = $schema;
-        $this->ast                            = $ast;
-        $this->typeInfo                       = $typeInfo;
-        $this->errors                         = [];
-        $this->fragmentSpreads                = new SplObjectStorage();
-        $this->recursivelyReferencedFragments = new SplObjectStorage();
-        $this->variableUsages                 = new SplObjectStorage();
-        $this->recursiveVariableUsages        = new SplObjectStorage();
+        $this->schema                  = $schema;
+        $this->ast                     = $ast;
+        $this->typeInfo                = $typeInfo;
+        $this->errors                  = [];
+        $this->fragmentSpreads         = new SplObjectStorage();
+        $this->variableUsages          = new SplObjectStorage();
+        $this->recursiveVariableUsages = new SplObjectStorage();
+        $this->maxErrors               = (int) ($options['maxErrors'] ?? DocumentValidator::DEFAULT_MAX_ERRORS);
+        $this->remainingFragmentWork   = (int) ($options['maxFragmentWork'] ?? DocumentValidator::DEFAULT_MAX_FRAGMENT_WORK);
     }
 
+    /**
+     * Records a validation error. Once maxErrors errors are recorded, records one more error saying so
+     * and aborts validation: every Error keeps a backtrace, so an unbounded number of them lets a small
+     * document use memory that grows faster than its size.
+     *
+     * @throws ValidationAborted
+     */
     public function reportError(Error $error)
     {
+        if ($this->aborted) {
+            // A rule swallowed the abort; stop again instead of collecting more errors.
+            throw new ValidationAborted();
+        }
+
+        if (count($this->errors) >= $this->maxErrors) {
+            $this->abort(new Error('Too many validation errors, error limit reached. Validation aborted.'));
+        }
+
         $this->errors[] = $error;
+    }
+
+    /**
+     * Aborts validation once the fragment work of all rules exceeds the maxFragmentWork option.
+     *
+     * @throws ValidationAborted
+     */
+    public function spendFragmentWork(int $cost)
+    {
+        if (! $this->aborted && $cost <= $this->remainingFragmentWork) {
+            $this->remainingFragmentWork -= $cost;
+
+            return;
+        }
+
+        $this->abort(new Error('Fragment work limit reached. Validation aborted.'));
+    }
+
+    /**
+     * Aborts validation once OverlappingFieldsCanBeMerged nests comparisons deeper than the parser
+     * recursion limit, before the PHP call stack overflows.
+     *
+     * @throws ValidationAborted
+     */
+    public function enterFieldComparison()
+    {
+        if (! $this->aborted && $this->fieldComparisonDepth < Parser::DEFAULT_RECURSION_LIMIT) {
+            ++$this->fieldComparisonDepth;
+
+            return;
+        }
+
+        $this->abort(new Error('Field comparison depth limit reached. Validation aborted.'));
+    }
+
+    public function leaveFieldComparison()
+    {
+        --$this->fieldComparisonDepth;
+    }
+
+    /**
+     * @throws ValidationAborted
+     */
+    private function abort(Error $error)
+    {
+        if (! $this->aborted) {
+            $this->errors[] = $error;
+            $this->aborted  = true;
+        }
+
+        throw new ValidationAborted();
     }
 
     /**
@@ -99,14 +193,22 @@ class ValidationContext
         $usages = $this->recursiveVariableUsages[$operation] ?? null;
 
         if ($usages === null) {
-            $usages    = $this->getVariableUsages($operation);
-            $fragments = $this->getRecursivelyReferencedFragments($operation);
-
-            $tmp = [$usages];
-            foreach ($fragments as $i => $fragment) {
-                $tmp[] = $this->getVariableUsages($fragments[$i]);
+            // Operations that spread the same fragments share the usages found in them.
+            $key            = implode(',', $this->directlySpreadFragmentNames([$operation]));
+            $fragmentUsages = $this->recursiveFragmentVariableUsages[$key] ?? null;
+            if ($fragmentUsages === null) {
+                $tmp = [[]];
+                foreach ($this->getRecursivelyReferencedFragments($operation) as $fragment) {
+                    $fragmentVariableUsages = $this->getVariableUsages($fragment);
+                    $this->spendFragmentWork(count($fragmentVariableUsages));
+                    $tmp[] = $fragmentVariableUsages;
+                }
+                $fragmentUsages                               = call_user_func_array('array_merge', $tmp);
+                $this->recursiveFragmentVariableUsages[$key] = $fragmentUsages;
             }
-            $usages                                    = call_user_func_array('array_merge', $tmp);
+            $this->spendFragmentWork(count($fragmentUsages));
+
+            $usages                                    = array_merge($this->getVariableUsages($operation), $fragmentUsages);
             $this->recursiveVariableUsages[$operation] = $usages;
         }
 
@@ -152,18 +254,49 @@ class ValidationContext
      */
     public function getRecursivelyReferencedFragments(OperationDefinitionNode $operation)
     {
-        $fragments = $this->recursivelyReferencedFragments[$operation] ?? null;
+        return $this->getRecursivelyReferencedFragmentsForOperations([$operation]);
+    }
+
+    /**
+     * Returns the fragments the given operations reference, directly or through other fragments.
+     *
+     * The result is shared between calls whose operations spread the same fragments directly,
+     * so N operations that spread one long fragment chain cost one walk of the chain, not N.
+     * Every call is charged to the maxFragmentWork budget.
+     *
+     * @param OperationDefinitionNode[] $operations
+     *
+     * @return FragmentDefinitionNode[]
+     *
+     * @throws ValidationAborted
+     */
+    public function getRecursivelyReferencedFragmentsForOperations(array $operations)
+    {
+        $rootNames = $this->directlySpreadFragmentNames($operations);
+        $key       = implode(',', $rootNames);
+        $fragments = $this->recursivelyReferencedFragments[$key] ?? null;
 
         if ($fragments === null) {
             $fragments      = [];
             $collectedNames = [];
-            $nodesToVisit   = [$operation];
-            while (! empty($nodesToVisit)) {
-                $node    = array_pop($nodesToVisit);
-                $spreads = $this->getFragmentSpreads($node);
-                foreach ($spreads as $spread) {
-                    $fragName = $spread->name->value;
+            $nodesToVisit   = [];
+            $namesToVisit   = $rootNames;
+            $this->spendFragmentWork(count($rootNames));
+            while (true) {
+                if (empty($namesToVisit)) {
+                    if (empty($nodesToVisit)) {
+                        break;
+                    }
+                    $node         = array_pop($nodesToVisit);
+                    $namesToVisit = [];
+                    $spreads      = $this->getFragmentSpreads($node);
+                    $this->spendFragmentWork(count($spreads));
+                    foreach ($spreads as $spread) {
+                        $namesToVisit[] = $spread->name->value;
+                    }
+                }
 
+                foreach ($namesToVisit as $fragName) {
                     if (! empty($collectedNames[$fragName])) {
                         continue;
                     }
@@ -177,11 +310,33 @@ class ValidationContext
                     $fragments[]    = $fragment;
                     $nodesToVisit[] = $fragment;
                 }
+                $namesToVisit = [];
             }
-            $this->recursivelyReferencedFragments[$operation] = $fragments;
+            $this->recursivelyReferencedFragments[$key] = $fragments;
         }
 
+        $this->spendFragmentWork(count($fragments));
+
         return $fragments;
+    }
+
+    /**
+     * Names of the fragments the operations spread directly, in order of first appearance.
+     *
+     * @param OperationDefinitionNode[] $operations
+     *
+     * @return string[]
+     */
+    private function directlySpreadFragmentNames(array $operations) : array
+    {
+        $names = [];
+        foreach ($operations as $operation) {
+            foreach ($this->getFragmentSpreads($operation) as $spread) {
+                $names[$spread->name->value] = true;
+            }
+        }
+
+        return array_keys($names);
     }
 
     /**
@@ -220,7 +375,7 @@ class ValidationContext
     public function getFragment($name)
     {
         $fragments = $this->fragments;
-        if (! $fragments) {
+        if ($fragments === null) {
             $fragments = [];
             foreach ($this->getDocument()->definitions as $statement) {
                 if ($statement->kind !== NodeKind::FRAGMENT_DEFINITION) {
