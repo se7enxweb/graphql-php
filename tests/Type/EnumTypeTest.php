@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Type;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use ArrayObject;
 use GraphQL\GraphQL;
 use GraphQL\Language\SourceLocation;
@@ -18,6 +19,8 @@ use function is_array;
 
 class EnumTypeTest extends TestCase
 {
+    use ArraySubsetAsserts;
+
     /** @var Schema */
     private $schema;
 
@@ -30,7 +33,7 @@ class EnumTypeTest extends TestCase
     /** @var ArrayObject */
     private $Complex2;
 
-    public function setUp()
+    public function setUp() : void
     {
         $ColorType = new EnumType([
             'name'   => 'Color',

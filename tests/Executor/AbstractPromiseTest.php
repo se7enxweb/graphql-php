@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Executor;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use GraphQL\Deferred;
 use GraphQL\Error\UserError;
 use GraphQL\GraphQL;
@@ -22,6 +23,8 @@ use PHPUnit\Framework\TestCase;
  */
 class AbstractPromiseTest extends TestCase
 {
+    use ArraySubsetAsserts;
+
     /**
      * @see it('isTypeOf used to resolve runtime type for Interface')
      */

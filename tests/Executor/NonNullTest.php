@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Executor;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use Exception;
 use GraphQL\Deferred;
 use GraphQL\Error\FormattedError;
@@ -21,6 +22,8 @@ use function json_encode;
 
 class NonNullTest extends TestCase
 {
+    use ArraySubsetAsserts;
+
     /** @var Exception */
     public $syncError;
 
@@ -42,7 +45,7 @@ class NonNullTest extends TestCase
     /** @var Schema */
     public $schema;
 
-    public function setUp()
+    public function setUp() : void
     {
         $this->syncError           = new UserError('sync');
         $this->syncNonNullError    = new UserError('syncNonNull');

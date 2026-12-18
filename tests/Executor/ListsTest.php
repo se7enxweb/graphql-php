@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Executor;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use GraphQL\Deferred;
 use GraphQL\Error\UserError;
 use GraphQL\Executor\Executor;
@@ -15,6 +16,8 @@ use PHPUnit\Framework\TestCase;
 
 class ListsTest extends TestCase
 {
+    use ArraySubsetAsserts;
+
     // Describe: Execute: Handles list nullability
     /**
      * [T]

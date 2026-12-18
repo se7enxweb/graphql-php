@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Type;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use GraphQL\Error\InvariantViolation;
 use GraphQL\Tests\Type\TestClasses\MyCustomType;
 use GraphQL\Tests\Type\TestClasses\OtherCustom;
@@ -28,6 +29,8 @@ use function sprintf;
 
 class DefinitionTest extends TestCase
 {
+    use ArraySubsetAsserts;
+
     /** @var ObjectType */
     public $blogImage;
 
@@ -67,7 +70,7 @@ class DefinitionTest extends TestCase
     /** @var CustomScalarType */
     public $scalarType;
 
-    public function setUp()
+    public function setUp() : void
     {
         $this->objectType      = new ObjectType(['name' => 'Object', 'fields' => ['tmp' => Type::string()]]);
         $this->interfaceType   = new InterfaceType(['name' => 'Interface']);

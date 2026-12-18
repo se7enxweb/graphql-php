@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Server;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use GraphQL\Executor\ExecutionResult;
 use GraphQL\Server\Helper;
 use GraphQL\Server\ServerConfig;
@@ -13,10 +14,12 @@ use function json_encode;
 
 class StandardServerTest extends ServerTestCase
 {
+    use ArraySubsetAsserts;
+
     /** @var ServerConfig */
     private $config;
 
-    public function setUp()
+    public function setUp() : void
     {
         $schema       = $this->buildSchema();
         $this->config = ServerConfig::create()

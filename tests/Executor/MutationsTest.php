@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GraphQL\Tests\Executor;
 
+use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
 use GraphQL\Executor\Executor;
 use GraphQL\Language\Parser;
 use GraphQL\Tests\Executor\TestClasses\Root;
@@ -14,6 +15,8 @@ use PHPUnit\Framework\TestCase;
 
 class MutationsTest extends TestCase
 {
+    use ArraySubsetAsserts;
+
     // Execute: Handles mutation execution ordering
     /**
      * @see it('evaluates mutations serially')

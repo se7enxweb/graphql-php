@@ -6,6 +6,7 @@
 >
     <php>
         <ini name="error_reporting" value="E_ALL"/>
+        <ini name="memory_limit" value="512M"/>
     </php>
 
     <testsuites>
@@ -20,9 +21,9 @@
         </exclude>
     </groups>
 
-    <filter>
-        <whitelist>
+    <coverage>
+        <include>
             <directory suffix=".php">./src</directory>
-        </whitelist>
-    </filter>
+        </include>
+    </coverage>
 </phpunit>

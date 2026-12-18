@@ -19,7 +19,7 @@ class CoerceValueTest extends TestCase
     /** @var InputObjectType */
     private $testInputObject;
 
-    public function setUp()
+    public function setUp() : void
     {
         $this->testEnum = new EnumType([
             'name'   => 'TestEnum',
@@ -62,8 +62,8 @@ class CoerceValueTest extends TestCase
      */
     private function expectError($result, $expected)
     {
-        self::assertInternalType('array', $result);
-        self::assertInternalType('array', $result['errors']);
+        self::assertIsArray($result);
+        self::assertIsArray($result['errors']);
         self::assertCount(1, $result['errors']);
         self::assertEquals($expected, $result['errors'][0]->getMessage());
         self::assertEquals(Utils::undefined(), $result['value']);
@@ -80,7 +80,7 @@ class CoerceValueTest extends TestCase
 
     private function expectNoErrors($result)
     {
-        self::assertInternalType('array', $result);
+        self::assertIsArray($result);
         self::assertNull($result['errors']);
         self::assertNotEquals(Utils::undefined(), $result['value']);
     }
