@@ -79,6 +79,8 @@ abstract class QuerySecurityRule extends ValidationRule
     {
         // Gather all the fragment definition.
         // Importantly this does not include inline fragments.
+        // Rule instances are reused, so fragments of an earlier document must not linger.
+        $this->fragments = [];
         $definitions = $context->getDocument()->definitions;
         foreach ($definitions as $node) {
             if (! ($node instanceof FragmentDefinitionNode)) {

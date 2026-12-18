@@ -13,12 +13,19 @@ use GraphQL\Language\AST\NodeKind;
 use GraphQL\Language\AST\OperationDefinitionNode;
 use GraphQL\Language\AST\SelectionSetNode;
 use GraphQL\Validator\ValidationContext;
+use function array_key_exists;
 use function sprintf;
 
 class QueryDepth extends QuerySecurityRule
 {
     /** @var int */
     private $maxQueryDepth;
+
+    /** @var (int|null)[] Depth each fragment of the document adds, relative to its spread */
+    private $fragmentDepths = [];
+
+    /** @var bool[] Fragments whose depth is being computed */
+    private $fragmentsInProgress = [];
 
     public function __construct($maxQueryDepth)
     {
@@ -27,6 +34,9 @@ class QueryDepth extends QuerySecurityRule
 
     public function getVisitor(ValidationContext $context)
     {
+        $this->fragmentDepths      = [];
+        $this->fragmentsInProgress = [];
+
         return $this->invokeIfNeeded(
             $context,
             [
@@ -83,12 +93,39 @@ class QueryDepth extends QuerySecurityRule
                 $fragment = $this->getFragment($node);
 
                 if ($fragment !== null) {
-                    $maxDepth = $this->fieldDepth($fragment, $depth, $maxDepth);
+                    // The depth a fragment adds does not depend on where it is spread, so it is
+                    // computed once per document instead of on every spread.
+                    $fragmentDepth = $this->fragmentDepth($fragment->name->value, $fragment);
+                    if ($fragmentDepth !== null && $depth + $fragmentDepth > $maxDepth) {
+                        $maxDepth = $depth + $fragmentDepth;
+                    }
                 }
                 break;
         }
 
         return $maxDepth;
+    }
+
+    /**
+     * Returns the depth a fragment reaches relative to where it is spread, or null if it selects
+     * no field with a selection set. A fragment spread inside itself adds nothing the second time,
+     * as NoFragmentCycles rejects such documents.
+     */
+    private function fragmentDepth(string $name, Node $fragment) : ?int
+    {
+        if (array_key_exists($name, $this->fragmentDepths)) {
+            return $this->fragmentDepths[$name];
+        }
+
+        if (isset($this->fragmentsInProgress[$name])) {
+            return null;
+        }
+
+        $this->fragmentsInProgress[$name] = true;
+        $depth                            = $this->fieldDepth($fragment, 0, -1);
+        unset($this->fragmentsInProgress[$name]);
+
+        return $this->fragmentDepths[$name] = $depth >= 0 ? $depth : null;
     }
 
     public function getMaxQueryDepth()
