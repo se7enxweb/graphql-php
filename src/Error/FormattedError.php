@@ -30,10 +30,11 @@ use function is_object;
 use function is_scalar;
 use function is_string;
 use function mb_strlen;
-use function preg_split;
+use function strcspn;
 use function sprintf;
 use function str_repeat;
 use function strlen;
+use function substr;
 
 /**
  * This class is used for [default error formatting](error-handling.md).
@@ -112,19 +113,52 @@ class FormattedError
         $lineNum       = (string) $contextLine;
         $nextLineNum   = (string) ($contextLine + 1);
         $padLen        = strlen($nextLineNum);
-        $lines         = preg_split('/\r\n|[\n\r]/', $source->body);
+        // Read only the printed lines, instead of splitting the whole body into lines.
+        $lines = self::sourceLines($source->body, $line - 2, $line);
 
-        $lines[0] = self::whitespace($source->locationOffset->column - 1) . $lines[0];
+        if (isset($lines[0])) {
+            $lines[0] = self::whitespace($source->locationOffset->column - 1) . $lines[0];
+        }
 
         $outputLines = [
             sprintf('%s (%s:%s)', $source->name, $contextLine, $contextColumn),
-            $line >= 2 ? (self::lpad($padLen, $prevLineNum) . ': ' . $lines[$line - 2]) : null,
-            self::lpad($padLen, $lineNum) . ': ' . $lines[$line - 1],
+            $line >= 2 ? (self::lpad($padLen, $prevLineNum) . ': ' . ($lines[$line - 2] ?? '')) : null,
+            self::lpad($padLen, $lineNum) . ': ' . ($lines[$line - 1] ?? ''),
             self::whitespace(2 + $padLen + $contextColumn - 1) . '^',
-            $line < count($lines) ? self::lpad($padLen, $nextLineNum) . ': ' . $lines[$line] : null,
+            isset($lines[$line]) ? self::lpad($padLen, $nextLineNum) . ': ' . $lines[$line] : null,
         ];
 
         return implode("\n", array_filter($outputLines));
+    }
+
+    /**
+     * Returns the lines from $first to $last (0-based, inclusive) that exist in the body,
+     * keyed by their index. Lines are separated by \r\n, \n or \r. The scan stops after $last,
+     * and only the requested lines are copied.
+     *
+     * @return string[]
+     */
+    private static function sourceLines(string $body, int $first, int $last) : array
+    {
+        $lines  = [];
+        $length = strlen($body);
+        $offset = 0;
+        $index  = 0;
+
+        while ($index <= $last) {
+            $lineLength = $offset < $length ? strcspn($body, "\r\n", $offset) : 0;
+            if ($index >= $first) {
+                $lines[$index] = (string) substr($body, $offset, $lineLength);
+            }
+            $offset += $lineLength;
+            if ($offset >= $length) {
+                break;
+            }
+            $offset += $body[$offset] === "\r" && $offset + 1 < $length && $body[$offset + 1] === "\n" ? 2 : 1;
+            $index++;
+        }
+
+        return $lines;
     }
 
     /**
