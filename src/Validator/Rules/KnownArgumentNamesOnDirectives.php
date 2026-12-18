@@ -17,8 +17,9 @@ use GraphQL\Utils\Utils;
 use GraphQL\Validator\ASTValidationContext;
 use GraphQL\Validator\SDLValidationContext;
 use GraphQL\Validator\ValidationContext;
+use function array_fill_keys;
+use function array_keys;
 use function array_map;
-use function in_array;
 use function sprintf;
 
 /**
@@ -59,11 +60,15 @@ class KnownArgumentNamesOnDirectives extends ValidationRule
         $definedDirectives = $schema !== null ? $schema->getDirectives() : Directive::getInternalDirectives();
 
         foreach ($definedDirectives as $directive) {
-            $directiveArgs[$directive->name] = array_map(
-                static function (FieldArgument $arg) : string {
-                    return $arg->name;
-                },
-                $directive->args
+            // Argument names are stored as keys, so each argument of a directive is looked up in constant time.
+            $directiveArgs[$directive->name] = array_fill_keys(
+                array_map(
+                    static function (FieldArgument $arg) : string {
+                        return $arg->name;
+                    },
+                    $directive->args
+                ),
+                true
             );
         }
 
@@ -75,11 +80,14 @@ class KnownArgumentNamesOnDirectives extends ValidationRule
 
             $name = $def->name->value;
             if ($def->arguments !== null) {
-                $directiveArgs[$name] = Utils::map(
-                    $def->arguments ?? [],
-                    static function (InputValueDefinitionNode $arg) : string {
-                        return $arg->name->value;
-                    }
+                $directiveArgs[$name] = array_fill_keys(
+                    Utils::map(
+                        $def->arguments,
+                        static function (InputValueDefinitionNode $arg) : string {
+                            return $arg->name->value;
+                        }
+                    ),
+                    true
                 );
             } else {
                 $directiveArgs[$name] = [];
@@ -97,11 +105,11 @@ class KnownArgumentNamesOnDirectives extends ValidationRule
 
                 foreach ($directiveNode->arguments as $argNode) {
                     $argName = $argNode->name->value;
-                    if (in_array($argName, $knownArgs, true)) {
+                    if (isset($knownArgs[$argName])) {
                         continue;
                     }
 
-                    $suggestions = Utils::suggestionList($argName, $knownArgs);
+                    $suggestions = Utils::suggestionList($argName, array_keys($knownArgs));
                     $context->reportError(new Error(
                         self::unknownDirectiveArgMessage($argName, $directiveName, $suggestions),
                         [$argNode]

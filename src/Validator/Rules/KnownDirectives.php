@@ -36,14 +36,12 @@ use GraphQL\Language\AST\UnionTypeExtensionNode;
 use GraphQL\Language\AST\VariableDefinitionNode;
 use GraphQL\Language\DirectiveLocation;
 use GraphQL\Type\Definition\Directive;
-use GraphQL\Utils\Utils;
 use GraphQL\Validator\ASTValidationContext;
 use GraphQL\Validator\SDLValidationContext;
 use GraphQL\Validator\ValidationContext;
-use function array_map;
+use function array_fill_keys;
 use function count;
 use function get_class;
-use function in_array;
 use function sprintf;
 
 class KnownDirectives extends ValidationRule
@@ -67,7 +65,8 @@ class KnownDirectives extends ValidationRule
             : Directive::getInternalDirectives();
 
         foreach ($definedDirectives as $directive) {
-            $locationsMap[$directive->name] = $directive->locations;
+            // Locations are stored as keys, so each directive usage is checked in constant time.
+            $locationsMap[$directive->name] = array_fill_keys($directive->locations, true);
         }
 
         $astDefinition = $context->getDocument()->definitions;
@@ -77,12 +76,11 @@ class KnownDirectives extends ValidationRule
                 continue;
             }
 
-            $locationsMap[$def->name->value] = Utils::map(
-                $def->locations,
-                static function ($name) : string {
-                    return $name->value;
-                }
-            );
+            $locationNames = [];
+            foreach ($def->locations as $location) {
+                $locationNames[$location->value] = true;
+            }
+            $locationsMap[$def->name->value] = $locationNames;
         }
 
         return [
@@ -110,7 +108,7 @@ class KnownDirectives extends ValidationRule
 
                 $candidateLocation = $this->getDirectiveLocationForASTPath($ancestors);
 
-                if (! $candidateLocation || in_array($candidateLocation, $locations, true)) {
+                if (! $candidateLocation || isset($locations[$candidateLocation])) {
                     return;
                 }
                 $context->reportError(
