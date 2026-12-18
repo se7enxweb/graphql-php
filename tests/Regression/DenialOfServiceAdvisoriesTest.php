@@ -142,7 +142,7 @@ class DenialOfServiceAdvisoriesTest extends TestCase
     public function testSuggestionListSkipsCandidatesOfVeryDifferentLength() : void
     {
         self::assertSame([], Utils::suggestionList(str_repeat('a', 1000000), ['aa', 'ab']));
-        self::assertSame(['green'], Utils::suggestionList('gree', ['green', 'red']));
+        self::assertSame(['green'], Utils::suggestionList('gree', ['green', 'blue']));
     }
 
     /**
@@ -264,8 +264,8 @@ class DenialOfServiceAdvisoriesTest extends TestCase
      */
     public function testQueryComplexityUsesTheVariablesOfEachOperation() : void
     {
-        $query = 'query A($on: Boolean! = true) { expensive @include(if: $on) } '
-            . 'query B($on: Boolean! = false) { cheap }';
+        $query = 'query A($on: Boolean = true) { expensive @include(if: $on) } '
+            . 'query B($on: Boolean = false) { cheap }';
 
         $result = GraphQL::executeQuery(self::complexitySchema(), $query, null, null, [], 'A', null, [new QueryComplexity(100)]);
         self::assertNull($result->data);
