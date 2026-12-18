@@ -1,4 +1,21 @@
 # Changelog
+### v0.13.13
+Denial-of-service fixes backported from webonyx/graphql-php 15.43.1 to 15.53.2, published as `se7enxweb/graphql-php` (replaces `webonyx/graphql-php`):
+- Block strings are dedented in linear time (GHSA-3q8h-w9h9-m9mh)
+- `Source::getLocation()` advances from checkpoints instead of listing every line terminator, and `FormattedError::printError()` reads only the printed lines (GHSA-f74w-4g25-pc7p)
+- `KnownDirectives` and `KnownArgumentNamesOnDirectives` look up directive locations and arguments in constant time (GHSA-xvw9-jpc5-m6cj)
+- `Utils::suggestionList()` skips candidates whose length differs too much before computing their distance (GHSA-x958-wpc5-3pwf)
+- Validation stops after 100 errors with one more error saying so; the limit is the `maxErrors` option of `DocumentValidator::validate()` (GHSA-x56v-c3qc-pvvr)
+- Variable coercion stops after 50 errors with one more error saying so, and cuts printed invalid values to 1000 characters (GHSA-xm5x-qq66-pr94)
+- Fragment closures are shared between operations, and validation stops once its rules spend more than 50000 units following fragments; the limit is the `maxFragmentWork` option (GHSA-8vf2-xc29-jgjh, GHSA-h682-28vx-h9ff)
+- `NoFragmentCycles` follows fragment spreads iteratively and charges the size of each cycle error to the fragment work budget (GHSA-5g6h-mm4j-65qm, GHSA-p6cx-pg5p-h3wc)
+- `OverlappingFieldsCanBeMerged` stops when comparisons nest deeper than 256 levels (GHSA-64g5-xmf8-4gxm)
+- `QueryComplexity` and `QueryDepth` compute each fragment once (GHSA-49ch-qr58-h58v)
+- `QueryComplexity` analyzes each operation with its own variable definitions, coerced once, and through `GraphQL::executeQuery()` only the operation to execute (GHSA-g978-23cc-2hqm, GHSA-7xh5-44rv-4vr4)
+- The parser enforces `recursionLimit` through fragment spreads, counting a spread like a field whose selection set is the fragment's (GHSA-cm98-c8j7-cfgv)
+- `ResolveInfo::getFieldSelection()` and `lookAhead()` compute each fragment once and stop after 100000 visited fields; a field selected several times is now listed once (GHSA-mv4h-fwrm-xmjg)
+- The test suite runs on PHPUnit 9 in GitHub Actions on PHP 7.4 to 8.6
+
 ### v0.13.12
 Security fixes backported from 15.31.5 to 15.32.3, published as `se7enxweb/graphql-php` (replaces `webonyx/graphql-php`):
 - The parser bounds the nesting of selection sets, value literals and type references (option `recursionLimit`, default 256, 0 disables); a deeply nested document is a syntax error instead of a stack overflow (GHSA-r7cg-qjjm-xhqq)
