@@ -17,7 +17,9 @@ Denial-of-service fixes backported from webonyx/graphql-php 15.43.1 to 15.53.2, 
 - `QueryComplexity` analyzes each operation with its own variable definitions, coerced once, and through `GraphQL::executeQuery()` only the operation to execute (GHSA-g978-23cc-2hqm, GHSA-7xh5-44rv-4vr4)
 - The parser enforces `recursionLimit` through fragment spreads, counting a spread like a field whose selection set is the fragment's (GHSA-cm98-c8j7-cfgv)
 - `ResolveInfo::getFieldSelection()` and `lookAhead()` compute each fragment once and stop after 100000 visited fields; a field selected several times is now listed once (GHSA-mv4h-fwrm-xmjg)
-- The test suite runs on PHPUnit 9 in GitHub Actions on PHP 7.4 to 8.6
+- `AST::astFromValue()` no longer casts a float outside the int range, which PHP 8.5 warns about
+- PHP 8.5 and 8.6 deprecations: `SplObjectStorage::offsetExists()` replaces `contains()`, `spl_object_id()` replaces `spl_object_hash()`, NAN is printed without a string cast, and union member validation no longer uses a null array key
+- The test suite runs in GitHub Actions on PHP 7.4 to 8.6
 
 #### 14.11.11
 Security fixes backported from 15.31.5 to 15.32.3, published as `se7enxweb/graphql-php` (replaces `webonyx/graphql-php`):
