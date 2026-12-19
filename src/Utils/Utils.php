@@ -32,6 +32,8 @@ use function get_class;
 use function gettype;
 use function is_array;
 use function is_int;
+use function is_float;
+use function is_nan;
 use function is_object;
 use function is_scalar;
 use function is_string;
@@ -382,6 +384,10 @@ class Utils
         if (is_string($var)) {
             return sprintf('"%s"', $var);
         }
+        if (is_float($var) && is_nan($var)) {
+            // PHP 8.5 warns when NAN is cast to a string; the text stays the same.
+            return 'NAN';
+        }
         if (is_scalar($var)) {
             return (string) $var;
         }
@@ -423,6 +429,10 @@ class Utils
         }
         if (is_string($var)) {
             return $var;
+        }
+        if (is_float($var) && is_nan($var)) {
+            // PHP 8.5 warns when NAN is cast to a string; the text stays the same.
+            return 'NAN';
         }
         if (is_scalar($var)) {
             return (string) $var;

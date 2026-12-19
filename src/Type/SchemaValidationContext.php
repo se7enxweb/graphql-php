@@ -940,14 +940,16 @@ class SchemaValidationContext
         $includedTypeNames = [];
 
         foreach ($memberTypes as $memberType) {
-            if (isset($includedTypeNames[$memberType->name])) {
+            // Wrapping types have no name; casting keeps PHP 8.5 from warning about a null array offset.
+            $memberTypeName = (string) $memberType->name;
+            if (isset($includedTypeNames[$memberTypeName])) {
                 $this->reportError(
                     sprintf('Union type %s can only include type %s once.', $union->name, $memberType->name),
                     $this->getUnionMemberTypeNodes($union, $memberType->name)
                 );
                 continue;
             }
-            $includedTypeNames[$memberType->name] = true;
+            $includedTypeNames[$memberTypeName] = true;
             if ($memberType instanceof ObjectType) {
                 continue;
             }

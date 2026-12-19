@@ -124,7 +124,7 @@ class QueryComplexity extends QuerySecurityRule
                         }
 
                         foreach ($this->operationsToAnalyze($document) as $operation) {
-                            $this->operationVariableDefs = $this->variableDefs->contains($operation)
+                            $this->operationVariableDefs = $this->variableDefs->offsetExists($operation)
                                 ? $this->variableDefs[$operation]
                                 : [];
                             $this->variableValues        = null;
@@ -203,7 +203,7 @@ class QueryComplexity extends QuerySecurityRule
                 $args         = [];
                 $complexityFn = FieldDefinition::DEFAULT_COMPLEXITY_FN;
 
-                $fieldDef = $this->fieldDefs->contains($node) ? $this->fieldDefs[$node] : null;
+                $fieldDef = $this->fieldDefs->offsetExists($node) ? $this->fieldDefs[$node] : null;
 
                 if ($fieldDef instanceof FieldDefinition) {
                     if ($this->directiveExcludesField($node)) {
