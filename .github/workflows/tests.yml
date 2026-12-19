@@ -1,0 +1,55 @@
+name: Tests
+
+on:
+  push:
+    branches:
+      - '14.x'
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  phpunit:
+    name: PHP ${{ matrix.php }}${{ matrix.executor && format(' ({0} executor)', matrix.executor) || '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
+        executor: ['']
+        include:
+          - php: '7.4'
+            executor: coroutine
+          - php: '8.6'
+            executor: coroutine
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          extensions: json, mbstring
+          tools: composer:v2
+
+      # Coding standard, static analysis and benchmark tools of this line do not install on PHP 8;
+      # the test job only needs PHPUnit and the libraries the tests use.
+      - name: Remove development tools the tests do not use
+        run: composer remove --dev --no-update --no-interaction doctrine/coding-standard phpbench/phpbench phpstan/extension-installer phpstan/phpstan phpstan/phpstan-phpunit phpstan/phpstan-strict-rules simpod/php-coveralls-mirror
+
+      - name: Install dependencies
+        run: composer update --no-interaction --no-progress --prefer-dist
+
+      - name: Run the test suite
+        run: vendor/bin/phpunit
+        env:
+          EXECUTOR: ${{ matrix.executor }}
+
+      # react/promise 2.x declares implicitly nullable parameters, which PHP 8.4 deprecates,
+      # so the adapter tests run where the library itself runs without deprecations.
+      - name: Run the React promise adapter tests
+        if: ${{ !contains(fromJSON('["8.4", "8.5", "8.6"]'), matrix.php) }}
+        run: vendor/bin/phpunit --group ReactPromise

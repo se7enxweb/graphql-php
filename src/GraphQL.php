@@ -136,21 +136,36 @@ class GraphQL
             }
 
             // FIXME
+            $complexityRules = [];
             if (count($validationRules ?? []) === 0) {
                 /** @var QueryComplexity $queryComplexity */
-                $queryComplexity = DocumentValidator::getRule(QueryComplexity::class);
-                $queryComplexity->setRawVariableValues($variableValues);
+                $queryComplexity   = DocumentValidator::getRule(QueryComplexity::class);
+                $complexityRules[] = $queryComplexity;
             } else {
                 foreach ($validationRules as $rule) {
                     if (! ($rule instanceof QueryComplexity)) {
                         continue;
                     }
 
-                    $rule->setRawVariableValues($variableValues);
+                    $complexityRules[] = $rule;
                 }
             }
 
-            $validationErrors = DocumentValidator::validate($schema, $documentNode, $validationRules);
+            // Analyze the complexity of the operation that will be executed only, with its own
+            // variable definitions: analyzing every operation of the document let N operations
+            // coerce the request variables N times, and let defaults of another operation apply.
+            foreach ($complexityRules as $rule) {
+                $rule->setRawVariableValues($variableValues);
+                $rule->setOperationName($operationName);
+            }
+
+            try {
+                $validationErrors = DocumentValidator::validate($schema, $documentNode, $validationRules);
+            } finally {
+                foreach ($complexityRules as $rule) {
+                    $rule->resetOperationName();
+                }
+            }
 
             if (count($validationErrors) > 0) {
                 return $promiseAdapter->createFulfilled(

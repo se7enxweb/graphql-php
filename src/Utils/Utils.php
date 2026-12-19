@@ -16,6 +16,7 @@ use InvalidArgumentException;
 use LogicException;
 use stdClass;
 use Traversable;
+use function abs;
 use function array_keys;
 use function array_map;
 use function array_reduce;
@@ -31,6 +32,8 @@ use function get_class;
 use function gettype;
 use function is_array;
 use function is_int;
+use function is_float;
+use function is_nan;
 use function is_object;
 use function is_scalar;
 use function is_string;
@@ -381,6 +384,10 @@ class Utils
         if (is_string($var)) {
             return sprintf('"%s"', $var);
         }
+        if (is_float($var) && is_nan($var)) {
+            // PHP 8.5 warns when NAN is cast to a string; the text stays the same.
+            return 'NAN';
+        }
         if (is_scalar($var)) {
             return (string) $var;
         }
@@ -422,6 +429,10 @@ class Utils
         }
         if (is_string($var)) {
             return $var;
+        }
+        if (is_float($var) && is_nan($var)) {
+            // PHP 8.5 warns when NAN is cast to a string; the text stays the same.
+            return 'NAN';
         }
         if (is_scalar($var)) {
             return (string) $var;
@@ -635,12 +646,26 @@ class Utils
     public static function suggestionList($input, array $options)
     {
         $optionsByDistance = [];
-        $threshold         = mb_strlen($input) * 0.4 + 1;
+        $inputLength       = mb_strlen($input);
+        $threshold         = $inputLength * 0.4 + 1;
+        $lowerInput        = null;
         foreach ($options as $option) {
+            $optionLength = mb_strlen($option);
+
+            // The edit distance is at least the difference in length. Skipping such candidates
+            // before computing it keeps an oversized input from costing time and memory
+            // proportional to its length times the length of every candidate.
+            if (abs($inputLength - $optionLength) > $threshold) {
+                continue;
+            }
+
             if ($input === $option) {
                 $distance = 0;
             } else {
-                $distance = (strtolower($input) === strtolower($option)
+                if ($lowerInput === null) {
+                    $lowerInput = strtolower($input);
+                }
+                $distance = ($lowerInput === strtolower($option)
                     ? 1
                     : levenshtein($input, $option));
             }
