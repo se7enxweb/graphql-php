@@ -9,7 +9,8 @@
     "API"
   ],
   "replace": {
-    "webonyx/graphql-php": "self.version"
+    "webonyx/graphql-php": "self.version",
+    "ibexa/graphql-php": "self.version"
   },
   "require": {
     "php": "^7.3 || ^8.0",
