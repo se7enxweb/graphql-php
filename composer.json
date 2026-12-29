@@ -10,7 +10,8 @@
   ],
   "replace": {
     "webonyx/graphql-php": "self.version",
-    "ibexa/graphql-php": "self.version"
+    "ibexa/graphql-php": "self.version",
+    "se7enxweb/exponential-graphql": "*"
   },
   "require": {
     "php": "^7.3 || ^8.0",
