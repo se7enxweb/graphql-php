@@ -1,4 +1,7 @@
 # Changelog
+### v0.13.15
+- Also replaces the metapackage `se7enxweb/exponential-graphql`, which brings `webonyx/graphql-php` 15 to Exponential installations: a project that uses this line for its own GraphQL bundle installs the current packages of Exponential next to it, without a `replace` in its own `composer.json`
+
 ### v0.13.13
 Denial-of-service fixes backported from webonyx/graphql-php 15.43.1 to 15.53.2, published as `se7enxweb/graphql-php` (replaces `webonyx/graphql-php`):
 - Block strings are dedented in linear time (GHSA-3q8h-w9h9-m9mh)
