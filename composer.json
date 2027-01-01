@@ -9,8 +9,13 @@
   "homepage": "https://github.com/webonyx/graphql-php",
   "license": "MIT",
   "replace": {
-    "webonyx/graphql-php": "self.version",
     "se7enxweb/exponential-graphql": "*"
+  },
+  "provide": {
+    "webonyx/graphql-php": "self.version"
+  },
+  "conflict": {
+    "webonyx/graphql-php": "*"
   },
   "require": {
     "php": "^7.1 || ^8",

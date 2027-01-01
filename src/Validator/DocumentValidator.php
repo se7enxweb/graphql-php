@@ -82,6 +82,17 @@ class DocumentValidator
      */
     public const DEFAULT_MAX_FRAGMENT_WORK = 50000;
 
+    /**
+     * Default number of units OverlappingFieldsCanBeMerged spends comparing fields and fragments before
+     * validation aborts.
+     */
+    public const DEFAULT_MAX_FIELD_COMPARISON_WORK = 1000000;
+
+    /**
+     * Default number of conflicting fields found before validation aborts.
+     */
+    public const DEFAULT_MAX_FIELD_CONFLICTS = 100;
+
     /** @var ValidationRule[] */
     private static $rules = [];
 
@@ -105,6 +116,10 @@ class DocumentValidator
      *                   default self::DEFAULT_MAX_ERRORS (100)
      *   maxFragmentWork (int) stop once the rules spend this many units following fragments,
      *                   default self::DEFAULT_MAX_FRAGMENT_WORK (50000)
+     *   maxFieldComparisonWork (int) stop once comparing fields and fragments spends this many units,
+     *                   default self::DEFAULT_MAX_FIELD_COMPARISON_WORK (1000000)
+     *   maxFieldConflicts (int) stop after this many conflicting fields with one more error saying so,
+     *                   default self::DEFAULT_MAX_FIELD_CONFLICTS (100)
      *
      * @param ValidationRule[]|null $rules
      * @param mixed[]               $options

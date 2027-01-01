@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace GraphQL\Utils;
 
+use function strcmp;
+
 /**
  * A way to keep track of pairs of things when the ordering of the pair does
- * not matter. We do this by maintaining a sort of double adjacency sets.
+ * not matter. Each pair is stored once, keyed by its lexically smaller member.
  */
 class PairSet
 {
@@ -27,8 +29,9 @@ class PairSet
      */
     public function has($a, $b, $areMutuallyExclusive)
     {
-        $first  = $this->data[$a] ?? null;
-        $result = $first && isset($first[$b]) ? $first[$b] : null;
+        [$first, $second] = self::ordered($a, $b);
+
+        $result = $this->data[$first][$second] ?? null;
         if ($result === null) {
             return false;
         }
@@ -49,18 +52,19 @@ class PairSet
      */
     public function add($a, $b, $areMutuallyExclusive)
     {
-        $this->pairSetAdd($a, $b, $areMutuallyExclusive);
-        $this->pairSetAdd($b, $a, $areMutuallyExclusive);
+        [$first, $second] = self::ordered($a, $b);
+
+        $this->data[$first][$second] = $areMutuallyExclusive;
     }
 
     /**
      * @param string $a
      * @param string $b
-     * @param bool   $areMutuallyExclusive
+     *
+     * @return string[]
      */
-    private function pairSetAdd($a, $b, $areMutuallyExclusive)
+    private static function ordered($a, $b)
     {
-        $this->data[$a]     = $this->data[$a] ?? [];
-        $this->data[$a][$b] = $areMutuallyExclusive;
+        return strcmp((string) $a, (string) $b) < 0 ? [$a, $b] : [$b, $a];
     }
 }
