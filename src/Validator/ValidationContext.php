@@ -73,6 +73,12 @@ class ValidationContext extends ASTValidationContext
     private $remainingFragmentWork;
 
     /** @var int */
+    private $remainingFieldComparisonWork;
+
+    /** @var int */
+    private $remainingFieldConflicts;
+
+    /** @var int */
     private $fieldComparisonDepth = 0;
 
     /** @var bool */
@@ -84,6 +90,10 @@ class ValidationContext extends ASTValidationContext
      *                   default DocumentValidator::DEFAULT_MAX_ERRORS (100)
      *   maxFragmentWork (int) validation stops once its rules spend more than this many units following
      *                   fragments, default DocumentValidator::DEFAULT_MAX_FRAGMENT_WORK (50000)
+     *   maxFieldComparisonWork (int) validation stops once comparing fields and fragments spends more than
+     *                   this many units, default DocumentValidator::DEFAULT_MAX_FIELD_COMPARISON_WORK (1000000)
+     *   maxFieldConflicts (int) validation stops with an extra error once this many conflicting fields are
+     *                   found, default DocumentValidator::DEFAULT_MAX_FIELD_CONFLICTS (100)
      */
     public function __construct(Schema $schema, DocumentNode $ast, TypeInfo $typeInfo, array $options = [])
     {
@@ -94,6 +104,9 @@ class ValidationContext extends ASTValidationContext
         $this->recursiveVariableUsages = new SplObjectStorage();
         $this->maxErrors               = (int) ($options['maxErrors'] ?? DocumentValidator::DEFAULT_MAX_ERRORS);
         $this->remainingFragmentWork   = (int) ($options['maxFragmentWork'] ?? DocumentValidator::DEFAULT_MAX_FRAGMENT_WORK);
+
+        $this->remainingFieldComparisonWork = (int) ($options['maxFieldComparisonWork'] ?? DocumentValidator::DEFAULT_MAX_FIELD_COMPARISON_WORK);
+        $this->remainingFieldConflicts      = (int) ($options['maxFieldConflicts'] ?? DocumentValidator::DEFAULT_MAX_FIELD_CONFLICTS);
     }
 
     /**
@@ -148,6 +161,52 @@ class ValidationContext extends ASTValidationContext
         }
 
         $this->abort(new Error('Field comparison depth limit reached. Validation aborted.'));
+    }
+
+    /**
+     * Aborts validation once comparing fields for OverlappingFieldsCanBeMerged exceeds the
+     * maxFieldComparisonWork option.
+     *
+     * @throws ValidationAborted
+     */
+    public function spendFieldComparisonWork(int $cost)
+    {
+        if (! $this->aborted && $cost <= $this->remainingFieldComparisonWork) {
+            $this->remainingFieldComparisonWork -= $cost;
+
+            return;
+        }
+
+        $this->abort(new Error('Field comparison work limit reached. Validation aborted.'));
+    }
+
+    /**
+     * Aborts validation once OverlappingFieldsCanBeMerged finds more conflicts than the
+     * maxFieldConflicts option.
+     *
+     * @param Node[] $nodes
+     *
+     * @throws ValidationAborted
+     */
+    public function countFieldConflict(array $nodes)
+    {
+        if (! $this->aborted && $this->remainingFieldConflicts > 0) {
+            --$this->remainingFieldConflicts;
+
+            return;
+        }
+
+        $this->abort(new Error('Field conflict limit reached. Validation aborted.', $nodes));
+    }
+
+    /**
+     * Aborts validation when OverlappingFieldsCanBeMerged reaches its own comparison limit.
+     *
+     * @throws ValidationAborted
+     */
+    public function abortFieldComparison(Error $error)
+    {
+        $this->abort($error);
     }
 
     public function leaveFieldComparison() : void
