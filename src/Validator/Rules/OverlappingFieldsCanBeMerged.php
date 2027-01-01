@@ -28,12 +28,14 @@ use SplObjectStorage;
 use function array_keys;
 use function array_map;
 use function array_merge;
-use function array_reduce;
+use function array_slice;
 use function count;
 use function implode;
 use function is_array;
 use function spl_object_id;
 use function sprintf;
+use function strlen;
+use function substr;
 
 class OverlappingFieldsCanBeMerged extends ValidationRule
 {
@@ -43,6 +45,10 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
      * of comparisons.
      */
     public const DEFAULT_MAX_COMPARISON_COUNT = 100000;
+
+    private const MAX_CONFLICT_DETAIL_LENGTH = 1000;
+
+    private const MAX_CONFLICT_NODES = 20;
 
     /**
      * A memoization for when two fragments are compared "between" each other for
@@ -62,6 +68,9 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
      */
     private $cachedFieldsAndFragmentNames;
 
+    /** @var SplObjectStorage */
+    private $printedValues;
+
     /** @var int */
     protected $comparisonCount = 0;
 
@@ -80,6 +89,7 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
     {
         $this->comparedFragmentPairs        = new PairSet();
         $this->cachedFieldsAndFragmentNames = new SplObjectStorage();
+        $this->printedValues                = new SplObjectStorage();
         $this->comparisonCount              = 0;
 
         return [
@@ -395,7 +405,7 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
         $fingerprint    = $parentTypeId . ':' . $ast->name->value . ':' . $selectionSetId;
 
         foreach ($ast->arguments as $argument) {
-            $fingerprint .= ':' . $argument->name->value . '=' . Printer::doPrint($argument->value);
+            $fingerprint .= ':' . $argument->name->value . '=' . $this->printedValue($argument->value);
         }
 
         return $fingerprint;
@@ -420,12 +430,13 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
         array $field2
     ) {
         if (++$this->comparisonCount > $this->comparisonLimit) {
-            return [
-                [$responseName, 'Too many field comparisons, query is too complex to validate'],
-                [$field1[1]],
-                [$field2[1]],
-            ];
+            $context->abortFieldComparison(new Error(
+                self::fieldsConflictMessage($responseName, 'Too many field comparisons, query is too complex to validate'),
+                [$field1[1], $field2[1]]
+            ));
         }
+
+        $context->spendFieldComparisonWork(2);
 
         [$parentType1, $ast1, $def1] = $field1;
         [$parentType2, $ast2, $def2] = $field2;
@@ -455,28 +466,28 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
             $name1 = $ast1->name->value;
             $name2 = $ast2->name->value;
             if ($name1 !== $name2) {
-                return [
-                    [$responseName, sprintf('%s and %s are different fields', $name1, $name2)],
-                    [$ast1],
-                    [$ast2],
-                ];
+                return $this->leafConflict(
+                    $context,
+                    $responseName,
+                    sprintf('%s and %s are different fields', $name1, $name2),
+                    $ast1,
+                    $ast2
+                );
             }
 
-            if (! $this->sameArguments($ast1->arguments ?: [], $ast2->arguments ?: [])) {
-                return [
-                    [$responseName, 'they have differing arguments'],
-                    [$ast1],
-                    [$ast2],
-                ];
+            if (! $this->sameArguments($context, $ast1->arguments ?: [], $ast2->arguments ?: [])) {
+                return $this->leafConflict($context, $responseName, 'they have differing arguments', $ast1, $ast2);
             }
         }
 
         if ($type1 && $type2 && $this->doTypesConflict($type1, $type2)) {
-            return [
-                [$responseName, sprintf('they return conflicting types %s and %s', $type1, $type2)],
-                [$ast1],
-                [$ast2],
-            ];
+            return $this->leafConflict(
+                $context,
+                $responseName,
+                sprintf('they return conflicting types %s and %s', $type1, $type2),
+                $ast1,
+                $ast2
+            );
         }
 
         // Collect and compare sub-fields. Use the same "visited fragment names" list
@@ -515,19 +526,21 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
      *
      * @return bool
      */
-    private function sameArguments($arguments1, $arguments2)
+    private function sameArguments(ValidationContext $context, $arguments1, $arguments2)
     {
         if (count($arguments1) !== count($arguments2)) {
             return false;
         }
+
+        $argumentsByName2 = [];
+        foreach ($arguments2 as $argument) {
+            $argumentsByName2[$argument->name->value] = $argumentsByName2[$argument->name->value] ?? $argument;
+        }
+
         foreach ($arguments1 as $argument1) {
-            $argument2 = null;
-            foreach ($arguments2 as $argument) {
-                if ($argument->name->value === $argument1->name->value) {
-                    $argument2 = $argument;
-                    break;
-                }
-            }
+            $context->spendFieldComparisonWork(1);
+
+            $argument2 = $argumentsByName2[$argument1->name->value] ?? null;
             if (! $argument2) {
                 return false;
             }
@@ -545,7 +558,19 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
      */
     private function sameValue(Node $value1, Node $value2)
     {
-        return (! $value1 && ! $value2) || (Printer::doPrint($value1) === Printer::doPrint($value2));
+        return (! $value1 && ! $value2) || ($this->printedValue($value1) === $this->printedValue($value2));
+    }
+
+    /**
+     * @return string
+     */
+    private function printedValue(Node $value)
+    {
+        if (! isset($this->printedValues[$value])) {
+            $this->printedValues[$value] = Printer::doPrint($value);
+        }
+
+        return $this->printedValues[$value];
     }
 
     /**
@@ -702,6 +727,7 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
         // maps, each field from the first field map must be compared to every field
         // in the second field map to find potential conflicts.
         foreach ($fieldMap1 as $responseName => $fields1) {
+            $context->spendFieldComparisonWork(1);
             if (! isset($fieldMap2[$responseName])) {
                 continue;
             }
@@ -746,6 +772,12 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
         array $fieldMap,
         $fragmentName
     ) {
+        $context->spendFieldComparisonWork(1);
+
+        if (count($fieldMap) === 0) {
+            return;
+        }
+
         if (isset($comparedFragments[$fragmentName])) {
             return;
         }
@@ -836,6 +868,8 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
         $fragmentName1,
         $fragmentName2
     ) {
+        $context->spendFieldComparisonWork(2);
+
         // No need to compare a fragment to itself.
         if ($fragmentName1 === $fragmentName2) {
             return;
@@ -945,20 +979,49 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
                     $conflicts
                 ),
             ],
-            array_reduce(
-                $conflicts,
-                static function ($allFields, $conflict) {
-                    return array_merge($allFields, $conflict[1]);
-                },
-                [$ast1]
-            ),
-            array_reduce(
-                $conflicts,
-                static function ($allFields, $conflict) {
-                    return array_merge($allFields, $conflict[2]);
-                },
-                [$ast2]
-            ),
+            $this->conflictNodes($ast1, $conflicts, 1),
+            $this->conflictNodes($ast2, $conflicts, 2),
+        ];
+    }
+
+    /**
+     * Keeps the first fields of a conflict, so the locations of its error stay bounded.
+     *
+     * @param mixed[][] $conflicts
+     *
+     * @return FieldNode[]
+     */
+    private function conflictNodes(FieldNode $ast, array $conflicts, int $side) : array
+    {
+        $nodes = [$ast];
+        foreach ($conflicts as $conflict) {
+            $remaining = self::MAX_CONFLICT_NODES - count($nodes);
+            if ($remaining === 0) {
+                break;
+            }
+
+            $nodes = array_merge($nodes, array_slice($conflict[$side], -$remaining));
+        }
+
+        return $nodes;
+    }
+
+    /**
+     * @return mixed[]
+     */
+    private function leafConflict(
+        ValidationContext $context,
+        $responseName,
+        string $reason,
+        FieldNode $ast1,
+        FieldNode $ast2
+    ) : array {
+        $context->countFieldConflict([$ast1, $ast2]);
+
+        return [
+            [$responseName, self::abbreviate($reason)],
+            [$ast1],
+            [$ast2],
         ];
     }
 
@@ -972,7 +1035,7 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
 
         return sprintf(
             'Fields "%s" conflict because %s. Use different aliases on the fields to fetch both if this was intentional.',
-            $responseName,
+            self::abbreviate((string) $responseName),
             $reasonMessage
         );
     }
@@ -986,14 +1049,21 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
 
                     $reasonMessage = self::reasonMessage($subReason);
 
-                    return sprintf('subfields "%s" conflict because %s', $responseName, $reasonMessage);
+                    return sprintf('subfields "%s" conflict because %s', self::abbreviate((string) $responseName), $reasonMessage);
                 },
                 $reason
             );
 
-            return implode(' and ', $tmp);
+            return self::abbreviate(implode(' and ', $tmp));
         }
 
         return $reason;
+    }
+
+    private static function abbreviate(string $text) : string
+    {
+        return strlen($text) > self::MAX_CONFLICT_DETAIL_LENGTH
+            ? substr($text, 0, self::MAX_CONFLICT_DETAIL_LENGTH) . '...'
+            : $text;
     }
 }

@@ -1,4 +1,8 @@
 # Changelog
+### v0.13.16
+- `OverlappingFieldsCanBeMerged` stops after 100 conflicting fields, and once comparing fields and fragments spends more than 1000000 units; the limits are the `maxFieldConflicts` and `maxFieldComparisonWork` options of `DocumentValidator::validate()`. Before, a request of a few kilobytes that repeats one field with other arguments could use up the memory limit (GHSA-vfv6-vf9f-x8h6, backported from 15.49.0)
+- Provides `webonyx/graphql-php` and `ibexa/graphql-php` instead of replacing them, and conflicts with the originals: Composer no longer refuses this package because of advisories that name version numbers of the original. For the same reason Composer does not warn about a new advisory for the original
+
 ### v0.13.15
 - Also replaces the metapackage `se7enxweb/exponential-graphql`, which brings `webonyx/graphql-php` 15 to Exponential installations: a project that uses this line for its own GraphQL bundle installs the current packages of Exponential next to it, without a `replace` in its own `composer.json`
 
