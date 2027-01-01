@@ -2,6 +2,9 @@
 
 #### Unreleased
 
+#### 14.11.15
+- Validation works on PHP 7.1 again. Since 14.11.12 it called a function that PHP has only from 7.2 on, and a query that names a field twice ended with a fatal error
+
 #### 14.11.14
 - `OverlappingFieldsCanBeMerged` stops after 100 conflicting fields, and once comparing fields and fragments spends more than 1000000 units; the limits are the `maxFieldConflicts` and `maxFieldComparisonWork` options of `DocumentValidator::validate()`. Before, a request of a few kilobytes that repeats one field with other arguments could use up the memory limit (GHSA-vfv6-vf9f-x8h6, backported from 15.49.0)
 - Provides `webonyx/graphql-php` instead of replacing it, and conflicts with the original: Composer no longer refuses this package because of advisories that name version numbers of the original. For the same reason Composer does not warn about a new advisory for the original

@@ -31,7 +31,7 @@ use function array_slice;
 use function count;
 use function implode;
 use function is_array;
-use function spl_object_id;
+use function spl_object_hash;
 use function sprintf;
 use function strlen;
 use function substr;
@@ -394,8 +394,8 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
     {
         [$parentType, $ast] = $field;
 
-        $parentTypeId   = $parentType !== null ? spl_object_id($parentType) : '';
-        $selectionSetId = $ast->selectionSet !== null ? spl_object_id($ast->selectionSet) : '';
+        $parentTypeId   = $parentType !== null ? spl_object_hash($parentType) : '';
+        $selectionSetId = $ast->selectionSet !== null ? spl_object_hash($ast->selectionSet) : '';
         $fingerprint    = $parentTypeId . ':' . $ast->name->value . ':' . $selectionSetId;
 
         foreach ($ast->arguments ?? [] as $argument) {
