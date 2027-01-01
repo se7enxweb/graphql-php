@@ -359,6 +359,76 @@ class DenialOfServiceAdvisoriesTest extends TestCase
     }
 
     /**
+     * GHSA-vfv6-vf9f-x8h6: every pair of fields with the same name and other arguments kept a conflict.
+     */
+    public function testOverlappingFieldsStopsAfterMaxConflicts() : void
+    {
+        $schema = BuildSchema::build('type Query { f(x: String): String }');
+        $fields = static function (int $count) : string {
+            return '{ ' . implode(' ', array_map(static function (int $i) : string {
+                return 'f(x: "' . $i . '")';
+            }, range(1, $count))) . ' }';
+        };
+        $rules  = [new OverlappingFieldsCanBeMerged()];
+
+        // 14 fields make 91 pairs, 15 make 105: the first is below the limit of 100 conflicts.
+        self::assertCount(91, DocumentValidator::validate($schema, Parser::parse($fields(14)), $rules));
+
+        $errors = DocumentValidator::validate($schema, Parser::parse($fields(3000)), $rules);
+        self::assertCount(1, $errors);
+        self::assertSame('Field conflict limit reached. Validation aborted.', $errors[0]->getMessage());
+
+        $errors = DocumentValidator::validate($schema, Parser::parse($fields(14)), $rules, null, ['maxFieldConflicts' => 10]);
+        self::assertCount(1, $errors);
+        self::assertSame('Field conflict limit reached. Validation aborted.', $errors[0]->getMessage());
+
+        // The limits start again with each validation.
+        self::assertCount(1, DocumentValidator::validate($schema, Parser::parse($fields(2)), $rules));
+    }
+
+    /**
+     * GHSA-vfv6-vf9f-x8h6: conflicts between two selection sets of the same field.
+     */
+    public function testOverlappingFieldsStopsAfterMaxConflictsBetweenSelectionSets() : void
+    {
+        $schema = BuildSchema::build('type Query { n: Query f(x: String): String }');
+        $side   = static function (int $from) : string {
+            return 'n { ... on Query { ' . implode(' ', array_map(static function (int $i) : string {
+                return 'f(x: "' . $i . '")';
+            }, range($from, $from + 400))) . ' } }';
+        };
+
+        $errors = DocumentValidator::validate(
+            $schema,
+            Parser::parse('{ ' . $side(0) . ' ' . $side(1000) . ' }'),
+            [new OverlappingFieldsCanBeMerged()]
+        );
+        self::assertCount(1, $errors);
+        self::assertSame('Field conflict limit reached. Validation aborted.', $errors[0]->getMessage());
+    }
+
+    /**
+     * GHSA-vfv6-vf9f-x8h6: fragments without conflicts are compared in pairs as well.
+     */
+    public function testOverlappingFieldsBoundsTheComparisonWork() : void
+    {
+        $schema    = BuildSchema::build('type Query { a: String }');
+        $names     = range(1, 200);
+        $document  = Parser::parse('{ ' . implode(' ', array_map(static function (int $i) : string {
+            return '...F' . $i;
+        }, $names)) . ' } ' . implode(' ', array_map(static function (int $i) : string {
+            return 'fragment F' . $i . ' on Query { a }';
+        }, $names)));
+        $rules     = [new OverlappingFieldsCanBeMerged()];
+
+        self::assertSame([], DocumentValidator::validate($schema, $document, $rules));
+
+        $errors = DocumentValidator::validate($schema, $document, $rules, null, ['maxFieldComparisonWork' => 1000]);
+        self::assertCount(1, $errors);
+        self::assertSame('Field comparison work limit reached. Validation aborted.', $errors[0]->getMessage());
+    }
+
+    /**
      * GHSA-64g5-xmf8-4gxm: OverlappingFieldsCanBeMerged recursed once per nested fragment spread.
      */
     public function testOverlappingFieldsBoundsTheComparisonDepth() : void

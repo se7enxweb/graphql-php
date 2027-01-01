@@ -9,9 +9,15 @@
     "API"
   ],
   "replace": {
-    "webonyx/graphql-php": "self.version",
-    "ibexa/graphql-php": "self.version",
     "se7enxweb/exponential-graphql": "*"
+  },
+  "provide": {
+    "webonyx/graphql-php": "self.version",
+    "ibexa/graphql-php": "self.version"
+  },
+  "conflict": {
+    "webonyx/graphql-php": "*",
+    "ibexa/graphql-php": "*"
   },
   "require": {
     "php": "^7.3 || ^8.0",
