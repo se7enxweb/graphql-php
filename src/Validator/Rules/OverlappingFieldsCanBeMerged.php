@@ -31,6 +31,7 @@ use function array_slice;
 use function count;
 use function implode;
 use function is_array;
+use function spl_object_hash;
 use function spl_object_id;
 use function sprintf;
 use function strlen;
@@ -394,8 +395,8 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
     {
         [$parentType, $ast] = $field;
 
-        $parentTypeId   = $parentType !== null ? spl_object_id($parentType) : '';
-        $selectionSetId = $ast->selectionSet !== null ? spl_object_id($ast->selectionSet) : '';
+        $parentTypeId   = $parentType !== null ? $this->objectId($parentType) : '';
+        $selectionSetId = $ast->selectionSet !== null ? $this->objectId($ast->selectionSet) : '';
         $fingerprint    = $parentTypeId . ':' . $ast->name->value . ':' . $selectionSetId;
 
         foreach ($ast->arguments ?? [] as $argument) {
@@ -403,6 +404,16 @@ class OverlappingFieldsCanBeMerged extends ValidationRule
         }
 
         return $fingerprint;
+    }
+
+    /**
+     * PHP has spl_object_id() from 7.2 on, and spl_object_hash() is deprecated from 8.6 on.
+     *
+     * @param object $object
+     */
+    private function objectId($object) : string
+    {
+        return PHP_VERSION_ID < 70200 ? spl_object_hash($object) : (string) spl_object_id($object);
     }
 
     /**

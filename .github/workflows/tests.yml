@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # setup-php switches Composer's security report off; the tests keep it
+  COMPOSER_NO_AUDIT: '0'
+
 jobs:
   phpunit:
     name: PHP ${{ matrix.php }}${{ matrix.executor && format(' ({0} executor)', matrix.executor) || '' }}
@@ -53,3 +57,28 @@ jobs:
       - name: Run the React promise adapter tests
         if: ${{ !contains(fromJSON('["8.4", "8.5", "8.6"]'), matrix.php) }}
         run: vendor/bin/phpunit --group ReactPromise
+
+  php71:
+    name: PHP 7.1 (validation only)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.1'
+          coverage: none
+          extensions: json, mbstring
+          tools: composer:v2
+
+      # PHPUnit has no version for PHP 7.1 without known advisories
+      - name: Remove the development tools
+        run: composer remove --dev --no-update --no-interaction doctrine/coding-standard phpbench/phpbench phpstan/extension-installer phpstan/phpstan phpstan/phpstan-phpunit phpstan/phpstan-strict-rules simpod/php-coveralls-mirror phpunit/phpunit
+
+      - name: Install dependencies
+        run: composer update --no-dev --no-interaction --no-progress --prefer-dist
+
+      - name: Validate a query that names a field twice
+        run: php tests/php71.php
